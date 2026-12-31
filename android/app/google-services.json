@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "266777974217",
+    "project_id": "careful-coil-d3zd3",
+    "storage_bucket": "careful-coil-d3zd3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:266777974217:android:9521992e220f9e61e80418",
+        "android_client_info": {
+          "package_name": "com.glowly.lifeplanner"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "266777974217-6uqa2eojlu32e5pnfl9un5nuekhu5li8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXuGqhvJxNibZKAAjXRbIt1nlMckWjEMM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "266777974217-6uqa2eojlu32e5pnfl9un5nuekhu5li8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

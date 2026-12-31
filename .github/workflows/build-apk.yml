@@ -1,0 +1,58 @@
+name: Build Glowly Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      - name: Build Android Release APK
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk glowly-life-planner.apk
+          ls -lh glowly-life-planner.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: glowly-android-apk
+          path: glowly-life-planner.apk
+
+      - name: Publish direct APK download on GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 glowly-life-planner.apk --clobber
+          else
+            gh release create v1.0.0 glowly-life-planner.apk \
+              --title "Glowly 2027 Life Planner v1.0.0" \
+              --notes "Download **glowly-life-planner.apk** below and tap to install on Android! Syncs live with your Glowly 2027 cloud planner."
+          fi
