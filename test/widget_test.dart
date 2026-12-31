@@ -64,5 +64,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2027 Freedom Vault'), findsOneWidget);
     expect(find.text('Move money'), findsOneWidget);
+
+    // Switch to Vision tab and verify upgraded Vision Board studio
+    await tester.tap(find.text('Vision').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Vision Board'), findsWidgets);
+    expect(find.text('Magic Layout'), findsOneWidget);
+    expect(find.text('Wallpaper View'), findsOneWidget);
+
+    // Switch to Gallery & 2027 Blueprint tabs
+    await tester.tap(find.text('Gallery'));
+    await tester.pumpAndSettle();
+    expect(find.text('Starred ★'), findsOneWidget);
+
+    await tester.tap(find.text('2027 Blueprint'));
+    await tester.pumpAndSettle();
+    expect(find.text('WORD OF 2027'), findsOneWidget);
   });
 }

@@ -59,12 +59,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.1.0"
+          TAG="v1.2.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" glowly-life-planner.apk --clobber
           else
             gh release create "$TAG" glowly-life-planner.apk \
               --latest \
-              --title "Glowly 2027 Life Planner v1.1.0 — Mintday Redesign + Login Fix" \
-              --notes "Fresh Mintday-inspired light UI, animated cards, scalloped transaction receipts, segmented savings progress, and signed release APK with fixed 1-tap Google Sign-In!"
+              --title "Glowly 2027 Life Planner v1.2.0 — Vision Board Wallpaper Studio" \
+              --notes "Upgraded Vision Board with tactile Craft/Dot/Cork/Grid/Midnight paper textures, butter-smooth drag & resize, 1-tap Magic Collage layout, Fullscreen Clean Wallpaper mode, Masonry Gallery, and editable 2027 Blueprint!"
           fi
