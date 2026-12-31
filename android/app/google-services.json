@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "266777974217-2dvh6ln6epi9b6mg9nn77upbgpok7ja9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.glowly.lifeplanner",
+            "certificate_hash": "8774bbb60d52c05b25978eecc272761cf5b38bba"
+          }
+        },
+        {
           "client_id": "266777974217-6uqa2eojlu32e5pnfl9un5nuekhu5li8.apps.googleusercontent.com",
           "client_type": 3
         }

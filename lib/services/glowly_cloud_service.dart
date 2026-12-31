@@ -321,7 +321,9 @@ class GlowlyCloudService extends ChangeNotifier {
     }
     try {
       if (kIsWeb) {
-        final provider = GoogleAuthProvider();
+        final provider = GoogleAuthProvider()
+          ..addScope('email')
+          ..addScope('profile');
         final cred = await _auth!.signInWithPopup(provider);
         if (cred.user != null) {
           user = cred.user;
@@ -331,35 +333,89 @@ class GlowlyCloudService extends ChangeNotifier {
           return true;
         }
         return false;
-      } else {
-        final gSignIn = GoogleSignIn(serverClientId: kGlowlyWebClientId);
+      }
+
+      // Mobile (Android / iOS): try native 1-tap GoogleSignIn first (fast, in-app picker),
+      // and automatically fall back to Firebase Chrome Custom Tabs OAuth (signInWithProvider)
+      // if Play Services or SHA verification ever fails on a device.
+      UserCredential? res;
+      try {
+        final gSignIn = GoogleSignIn(
+          serverClientId: kGlowlyWebClientId,
+          scopes: const ['email', 'profile'],
+        );
+        // Clear stale cached account state if previous attempt errored
         final gUser = await gSignIn.signIn();
-        if (gUser == null) return false;
+        if (gUser == null) {
+          // User tapped back/cancel on account picker
+          return false;
+        }
         final gAuth = await gUser.authentication;
+        if (gAuth.idToken == null && gAuth.accessToken == null) {
+          throw Exception('missing-google-token');
+        }
         final cred = GoogleAuthProvider.credential(
           accessToken: gAuth.accessToken,
           idToken: gAuth.idToken,
         );
-        final res = await _auth!.signInWithCredential(cred);
-        if (res.user != null) {
-          user = res.user;
-          notifyListeners();
-          await waitForCloudReady();
-          _emitToast(isHi ? 'Signed in! Data cloud se sync ho gaya ✨' : 'Signed in & synced ✨');
-          return true;
+        res = await _auth!.signInWithCredential(cred);
+      } catch (nativeErr) {
+        final errText = nativeErr.toString().toLowerCase();
+        if (errText.contains('canceled') || errText.contains('cancelled') || errText.contains('sign_in_canceled')) {
+          return false;
         }
+        // Fallback: Firebase Auth Chrome Custom Tabs OAuth (requires zero Play Services / SHA-1)
+        final provider = GoogleAuthProvider()
+          ..addScope('email')
+          ..addScope('profile')
+          ..setCustomParameters(const {'prompt': 'select_account'});
+        res = await _auth!.signInWithProvider(provider);
+      }
+
+      if (res.user != null) {
+        user = res.user;
+        notifyListeners();
+        await waitForCloudReady();
+        _emitToast(isHi ? 'Signed in! Data cloud se sync ho gaya ✨' : 'Signed in & synced ✨');
+        return true;
+      }
+      return false;
+    } catch (e) {
+      final errText = e.toString().toLowerCase();
+      if (errText.contains('canceled') || errText.contains('cancelled') || errText.contains('web-context-canceled')) {
         return false;
       }
-    } catch (e) {
-      _emitToast('Sign-in failed: ${_friendlyError(e)}', isError: true);
+      _emitToast(_friendlyAuthError(e), isError: true);
       return false;
     }
+  }
+
+  String _friendlyAuthError(Object e) {
+    if (e is FirebaseAuthException) {
+      switch (e.code) {
+        case 'network-request-failed':
+          return isHi ? 'Internet connection check karo aur dubara sign in karo.' : 'Check your internet connection and try again.';
+        case 'user-disabled':
+          return 'This account is disabled.';
+        case 'account-exists-with-different-credential':
+          return 'Account already exists with another sign-in method.';
+        default:
+          return isHi ? 'Sign-in error (${e.code}) — dubara try karo.' : 'Sign-in failed (${e.code}) — please try again.';
+      }
+    }
+    final s = e.toString().toLowerCase();
+    if (s.contains('network') || s.contains('offline')) {
+      return isHi ? 'Internet connection check karo aur dubara try karo.' : 'Check your internet connection and try again.';
+    }
+    return isHi ? 'Sign-in complete nahi hua — dubara try karo.' : 'Could not complete sign-in — please try again.';
   }
 
   Future<void> signOut() async {
     try {
       if (!kIsWeb) {
-        await GoogleSignIn().signOut();
+        try {
+          await GoogleSignIn().signOut();
+        } catch (_) {}
       }
       await _auth?.signOut();
       _emitToast('Signed out');

@@ -42,19 +42,27 @@ void main() {
     expect(task['color'], 'pink');
   });
 
-  testWidgets('GlowlyApp boots into Calm Studio shell and navigates across spaces', (tester) async {
+  testWidgets('GlowlyApp boots into Mintday shell and navigates across spaces', (tester) async {
     final cloud = GlowlyCloudService();
     await tester.pumpWidget(GlowlyApp(cloud: cloud));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('glowly'), findsOneWidget);
+    expect(find.text('Available now'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Vision'), findsOneWidget);
     expect(find.text('Money'), findsWidgets);
 
-    // Switch to Money tab
+    // Switch to Money tab via floating dock
     await tester.tap(find.text('Money').last);
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Spending'), findsOneWidget);
+    expect(find.text('YOUR DAILY RHYTHM'), findsOneWidget);
+
+    // Switch to Savings & Move Money sub-tab
+    await tester.tap(find.text('Savings & Move Money'));
+    await tester.pumpAndSettle();
     expect(find.text('2027 Freedom Vault'), findsOneWidget);
+    expect(find.text('Move money'), findsOneWidget);
   });
 }

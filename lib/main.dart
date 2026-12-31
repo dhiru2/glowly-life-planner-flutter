@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'services/glowly_cloud_service.dart';
 import 'theme/glowly_theme.dart';
 import 'widgets/common_widgets.dart';
+import 'widgets/mintday_illustrations.dart';
 import 'screens/home_screen.dart';
 import 'screens/vision_board_screen.dart';
 import 'screens/money_screen.dart';
@@ -72,8 +73,9 @@ class _GlowlyShellState extends State<GlowlyShell> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(msg, style: const TextStyle(fontWeight: FontWeight.w600)),
-          backgroundColor: isErr ? const Color(0xFF991B1B) : widget.cloud.palette.btnDark,
+          backgroundColor: isErr ? const Color(0xFFB91C1C) : widget.cloud.palette.btnDark,
           behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(18, 0, 18, 92),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
           duration: Duration(milliseconds: isErr ? 3600 : 2200),
         ),
@@ -89,8 +91,8 @@ class _GlowlyShellState extends State<GlowlyShell> {
     });
   }
 
-  void _navigateSpaceIndex(int idx) {
-    final sp = kLifeSpaces[idx];
+  void _navigateSpaceId(String spaceId) {
+    final sp = kLifeSpaces.firstWhere((s) => s.id == spaceId, orElse: () => kLifeSpaces.first);
     final currentSpace = spaceForSection(_activeSection);
     if (currentSpace.id == sp.id) {
       _navigate(sp.items.first.id);
@@ -104,53 +106,55 @@ class _GlowlyShellState extends State<GlowlyShell> {
     switch (_activeSection) {
       case 'home':
         return HomeScreen(
+          key: const ValueKey('home'),
           cloud: cloud,
           selectedDayOffset: _selectedDay,
           onSelectDay: (d) => setState(() => _selectedDay = d),
           onNavigate: _navigate,
         );
       case 'plan':
-        return PlanScreen(cloud: cloud);
+        return PlanScreen(key: const ValueKey('plan'), cloud: cloud);
       case 'habits':
-        return HabitsScreen(cloud: cloud);
+        return HabitsScreen(key: const ValueKey('habits'), cloud: cloud);
       case 'routines':
-        return RoutinesScreen(cloud: cloud);
+        return RoutinesScreen(key: const ValueKey('routines'), cloud: cloud);
       case 'notes':
-        return NotesScreen(cloud: cloud);
+        return NotesScreen(key: const ValueKey('notes'), cloud: cloud);
       case 'journal':
-        return JournalScreen(cloud: cloud);
+        return JournalScreen(key: const ValueKey('journal'), cloud: cloud);
       case 'year':
-        return VisionBoardScreen(cloud: cloud);
+        return VisionBoardScreen(key: const ValueKey('year'), cloud: cloud);
       case 'goals':
-        return GoalsScreen(cloud: cloud);
+        return GoalsScreen(key: const ValueKey('goals'), cloud: cloud);
       case 'projects':
-        return ProjectsScreen(cloud: cloud);
+        return ProjectsScreen(key: const ValueKey('projects'), cloud: cloud);
       case 'bucket':
-        return BucketScreen(cloud: cloud);
+        return BucketScreen(key: const ValueKey('bucket'), cloud: cloud);
       case 'challenges':
-        return ChallengesScreen(cloud: cloud);
+        return ChallengesScreen(key: const ValueKey('challenges'), cloud: cloud);
       case 'workouts':
-        return WorkoutsScreen(cloud: cloud);
+        return WorkoutsScreen(key: const ValueKey('workouts'), cloud: cloud);
       case 'meals':
-        return MealsScreen(cloud: cloud);
+        return MealsScreen(key: const ValueKey('meals'), cloud: cloud);
       case 'glow':
-        return GlowScreen(cloud: cloud);
+        return GlowScreen(key: const ValueKey('glow'), cloud: cloud);
       case 'money':
-        return MoneyScreen(cloud: cloud);
+        return MoneyScreen(key: const ValueKey('money'), cloud: cloud);
       case 'travel':
-        return TravelScreen(cloud: cloud);
+        return TravelScreen(key: const ValueKey('travel'), cloud: cloud);
       case 'library':
-        return LibraryScreen(cloud: cloud);
+        return LibraryScreen(key: const ValueKey('library'), cloud: cloud);
       case 'learning':
-        return LearningScreen(cloud: cloud);
+        return LearningScreen(key: const ValueKey('learning'), cloud: cloud);
       case 'household':
-        return HouseholdScreen(cloud: cloud);
+        return HouseholdScreen(key: const ValueKey('household'), cloud: cloud);
       case 'groceries':
-        return GroceriesScreen(cloud: cloud);
+        return GroceriesScreen(key: const ValueKey('groceries'), cloud: cloud);
       case 'people':
-        return PeopleScreen(cloud: cloud);
+        return PeopleScreen(key: const ValueKey('people'), cloud: cloud);
       default:
         return HomeScreen(
+          key: const ValueKey('home_default'),
           cloud: cloud,
           selectedDayOffset: _selectedDay,
           onSelectDay: (d) => setState(() => _selectedDay = d),
@@ -164,88 +168,113 @@ class _GlowlyShellState extends State<GlowlyShell> {
     final cloud = widget.cloud;
     final palette = cloud.palette;
     final activeSpace = spaceForSection(_activeSection);
-    final activeSpaceIdx = kLifeSpaces.indexWhere((s) => s.id == activeSpace.id);
+    final isInLifeSpace = activeSpace.id == 'life';
 
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: palette.canvas,
+      extendBody: true,
       endDrawer: _buildAllSpacesDrawer(context, cloud, palette),
       appBar: AppBar(
         backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
+        toolbarHeight: 62,
         titleSpacing: 16,
         title: GestureDetector(
           onTap: () => _navigate('home'),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(10)),
-                alignment: Alignment.center,
-                child: Text('g', style: palette.serif(size: 19, italic: true, color: Colors.white)),
+              const MintdayLeafBadge(size: 30),
+              const SizedBox(width: 9),
+              Text(
+                'glowly',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.9,
+                  color: palette.ink,
+                ),
               ),
-              const SizedBox(width: 8),
-              Text('glowly', style: palette.serif(size: 26, italic: true)),
             ],
           ),
         ),
         actions: [
-          IconButton(
+          _buildSyncPill(cloud, palette),
+          const SizedBox(width: 8),
+          _MintCircleBtn(
             tooltip: 'All 21 Spaces',
-            icon: Icon(Icons.search_rounded, color: palette.inkMuted, size: 22),
-            onPressed: () => showQuickJumpSheet(
+            bg: isInLifeSpace ? palette.navActivePill : palette.cardSoft,
+            icon: Icons.grid_view_rounded,
+            iconColor: isInLifeSpace ? palette.navActiveInk : palette.ink,
+            onTap: () => showQuickJumpSheet(
               context: context,
               cloud: cloud,
               activeSection: _activeSection,
               onSelect: _navigate,
             ),
           ),
-          _buildSyncPill(cloud, palette),
-          const SizedBox(width: 6),
-          IconButton(
-            tooltip: 'Menu & Themes',
-            icon: Icon(Icons.more_horiz_rounded, color: palette.ink),
-            onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: cloud.user != null ? palette.btnDark : palette.cardSoft,
+                shape: BoxShape.circle,
+                border: Border.all(color: palette.border),
+              ),
+              alignment: Alignment.center,
+              child: cloud.user != null
+                  ? Text(
+                      (cloud.user!.displayName ?? cloud.user!.email ?? 'G').substring(0, 1).toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: palette.btnDarkText,
+                      ),
+                    )
+                  : Icon(Icons.person_outline_rounded, size: 19, color: palette.ink),
+            ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 14),
         ],
         bottom: activeSpace.items.length > 1
             ? PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: Container(
-                  height: 48,
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border), bottom: BorderSide(color: palette.border))),
+                preferredSize: const Size.fromHeight(44),
+                child: SizedBox(
+                  height: 44,
                   child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
                     scrollDirection: Axis.horizontal,
                     itemCount: activeSpace.items.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    separatorBuilder: (_, __) => const SizedBox(width: 7),
                     itemBuilder: (_, i) {
                       final it = activeSpace.items[i];
                       final active = _activeSection == it.id;
                       return GestureDetector(
                         onTap: () => _navigate(it.id),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
                           decoration: BoxDecoration(
-                            color: active ? palette.card : Colors.transparent,
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(color: active ? palette.border : Colors.transparent),
+                            color: active ? palette.navActivePill : palette.card,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: active ? Colors.transparent : palette.border),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(it.icon, size: 14, color: active ? palette.ink : palette.inkMuted),
+                              Icon(it.icon, size: 14, color: active ? palette.navActiveInk : palette.inkMuted),
                               const SizedBox(width: 6),
                               Text(
                                 it.name,
                                 style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                  color: active ? palette.ink : palette.inkMuted,
+                                  fontSize: 12,
+                                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                                  color: active ? palette.navActiveInk : palette.inkMuted,
                                 ),
                               ),
                             ],
@@ -256,31 +285,42 @@ class _GlowlyShellState extends State<GlowlyShell> {
                   ),
                 ),
               )
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(1),
-                child: Divider(height: 1, color: palette.border),
-              ),
+            : null,
       ),
       body: Column(
         children: [
           if (cloud.user == null)
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: palette.card,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: palette.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Row(
                 children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(color: palette.navActivePill, shape: BoxShape.circle),
+                    child: Icon(Icons.cloud_done_outlined, size: 15, color: palette.navActiveInk),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       cloud.isHi
-                          ? 'Preview mode — Web aur App dono pe live sync ke liye Google se sign in karo.'
-                          : 'Preview mode — sign in with Google to sync live with Web & Cloud.',
-                      style: TextStyle(fontSize: 11.5, color: palette.inkMuted),
+                          ? 'Preview mode — Cloud & Web sync ke liye Google se sign in karo'
+                          : 'Preview mode — sign in with Google for live cloud sync',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: palette.inkMuted),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -288,9 +328,10 @@ class _GlowlyShellState extends State<GlowlyShell> {
                     style: FilledButton.styleFrom(
                       backgroundColor: palette.btnDark,
                       foregroundColor: palette.btnDarkText,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     onPressed: cloud.signInWithGoogle,
                     child: const Text('Sign in', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
@@ -300,48 +341,41 @@ class _GlowlyShellState extends State<GlowlyShell> {
             ),
           Expanded(
             child: RefreshIndicator(
+              color: palette.accent,
               onRefresh: () async => cloud.forceRefresh(),
-              child: _buildActiveBody(),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                child: _buildActiveBody(),
+              ),
             ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: palette.btnDark,
-        foregroundColor: palette.btnDarkText,
-        elevation: 3,
-        shape: const CircleBorder(),
-        onPressed: () => showQuickAddSheet(context: context, cloud: cloud, selectedDay: _selectedDay),
-        child: const Icon(Icons.add_rounded, size: 26),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: activeSpaceIdx < 0 ? 0 : activeSpaceIdx,
-        onDestinationSelected: _navigateSpaceIndex,
-        height: 66,
-        destinations: kLifeSpaces.map((sp) {
-          return NavigationDestination(
-            icon: Icon(sp.icon),
-            label: cloud.isHi ? sp.hiLabel : sp.label,
-          );
-        }).toList(),
+      bottomNavigationBar: _MintdayFloatingDock(
+        palette: palette,
+        activeSpaceId: activeSpace.id,
+        isHi: cloud.isHi,
+        onSelectSpace: _navigateSpaceId,
+        onCenterAdd: () => showQuickAddSheet(context: context, cloud: cloud, selectedDay: _selectedDay),
       ),
     );
   }
 
   Widget _buildSyncPill(GlowlyCloudService cloud, GlowlyPalette palette) {
     if (cloud.user == null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: palette.accent,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            minimumSize: const Size(0, 32),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+      return GestureDetector(
+        onTap: cloud.signInWithGoogle,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: palette.btnDark,
+            borderRadius: BorderRadius.circular(999),
           ),
-          onPressed: cloud.signInWithGoogle,
-          child: const Text('Sign in', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+          child: Text(
+            'Sign in',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: palette.btnDarkText),
+          ),
         ),
       );
     }
@@ -349,20 +383,18 @@ class _GlowlyShellState extends State<GlowlyShell> {
     final isSaving = cloud.syncStatus == SyncStatus.saving;
     final isErr = cloud.syncStatus == SyncStatus.error;
     final bg = isSaving ? palette.warnSoft : isErr ? const Color(0xFFFEE2E2) : palette.successSoft;
-    final fg = isSaving ? palette.warn : isErr ? const Color(0xFF991B1B) : palette.success;
-    final text = isSaving ? 'Saving…' : isErr ? 'Retry ↻' : 'Synced ✓';
+    final fg = isSaving ? palette.warn : isErr ? const Color(0xFFB91C1C) : palette.accentInk;
+    final text = isSaving ? 'Saving…' : isErr ? 'Retry ↻' : '✓ Synced';
 
     return GestureDetector(
       onTap: isErr ? cloud.forceRefresh : () => _scaffoldKey.currentState?.openEndDrawer(),
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 11),
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: palette.border),
+          borderRadius: BorderRadius.circular(999),
         ),
-        alignment: Alignment.center,
         child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
       ),
     );
@@ -371,7 +403,7 @@ class _GlowlyShellState extends State<GlowlyShell> {
   Widget _buildAllSpacesDrawer(BuildContext context, GlowlyCloudService cloud, GlowlyPalette palette) {
     return Drawer(
       backgroundColor: palette.card,
-      width: 310,
+      width: 312,
       child: SafeArea(
         child: Column(
           children: [
@@ -379,7 +411,9 @@ class _GlowlyShellState extends State<GlowlyShell> {
               padding: const EdgeInsets.fromLTRB(18, 14, 12, 10),
               child: Row(
                 children: [
-                  Expanded(child: Text('All 21 Spaces', style: palette.serif(size: 28, italic: true))),
+                  const MintdayLeafBadge(size: 26),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('All 21 Spaces', style: palette.serif(size: 22))),
                   IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
                 ],
               ),
@@ -388,16 +422,16 @@ class _GlowlyShellState extends State<GlowlyShell> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: palette.cardSoft, borderRadius: BorderRadius.circular(16)),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: palette.cardSoft, borderRadius: BorderRadius.circular(18)),
                   child: Row(
                     children: [
                       CircleAvatar(
-                        radius: 16,
-                        backgroundColor: palette.accent,
+                        radius: 17,
+                        backgroundColor: palette.btnDark,
                         child: Text(
-                          (cloud.user!.displayName ?? cloud.user!.email ?? 'U').substring(0, 1).toUpperCase(),
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                          (cloud.user!.displayName ?? cloud.user!.email ?? 'G').substring(0, 1).toUpperCase(),
+                          style: TextStyle(color: palette.btnDarkText, fontWeight: FontWeight.w800),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -405,8 +439,15 @@ class _GlowlyShellState extends State<GlowlyShell> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(cloud.user!.displayName ?? 'My Account', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
-                            Text(cloud.syncStatus == SyncStatus.error ? 'Sync error' : 'Synced live', style: TextStyle(fontSize: 11, color: palette.success)),
+                            Text(
+                              cloud.user!.displayName ?? 'My Account',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              cloud.syncStatus == SyncStatus.error ? 'Sync error' : '✓ Live cloud sync',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: palette.success),
+                            ),
                           ],
                         ),
                       ),
@@ -421,12 +462,11 @@ class _GlowlyShellState extends State<GlowlyShell> {
                 padding: const EdgeInsets.all(16),
                 children: kLifeSpaces.map((sp) {
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.only(bottom: 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text((cloud.isHi ? sp.hiLabel : sp.label).toUpperCase(),
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: palette.inkMuted)),
+                        Text((cloud.isHi ? sp.hiLabel : sp.label).toUpperCase(), style: palette.eyebrow()),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -434,24 +474,30 @@ class _GlowlyShellState extends State<GlowlyShell> {
                           children: sp.items.map((it) {
                             final active = _activeSection == it.id;
                             return InkWell(
-                              borderRadius: BorderRadius.circular(13),
+                              borderRadius: BorderRadius.circular(999),
                               onTap: () {
                                 Navigator.pop(context);
                                 _navigate(it.id);
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                 decoration: BoxDecoration(
                                   color: active ? palette.btnDark : palette.cardSoft,
-                                  borderRadius: BorderRadius.circular(13),
-                                  border: Border.all(color: palette.border),
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(it.icon, size: 14, color: active ? palette.btnDarkText : palette.ink),
                                     const SizedBox(width: 6),
-                                    Text(it.name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? palette.btnDarkText : palette.ink)),
+                                    Text(
+                                      it.name,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: active ? palette.btnDarkText : palette.ink,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -469,12 +515,12 @@ class _GlowlyShellState extends State<GlowlyShell> {
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  for (final th in const [('blush', Color(0xFFD9467A)), ('ivory', Color(0xFFB36A3A)), ('midnight', Color(0xFF1A151D))])
+                  for (final th in const [('blush', Color(0xFF8BE871)), ('ivory', Color(0xFFFFCBA8)), ('midnight', Color(0xFF0E251B))])
                     GestureDetector(
                       onTap: () => cloud.setThemeInstant(th.$1),
                       child: Container(
-                        width: 26,
-                        height: 26,
+                        width: 28,
+                        height: 28,
                         margin: const EdgeInsets.only(right: 8),
                         decoration: BoxDecoration(
                           color: th.$2,
@@ -488,10 +534,203 @@ class _GlowlyShellState extends State<GlowlyShell> {
                     ),
                   const Spacer(),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    ),
                     onPressed: cloud.toggleLangInstant,
                     child: Text(cloud.isHi ? 'HI · EN' : 'EN · HI', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MintCircleBtn extends StatelessWidget {
+  final String tooltip;
+  final Color bg;
+  final IconData icon;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  const _MintCircleBtn({
+    required this.tooltip,
+    required this.bg,
+    required this.icon,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 18, color: iconColor),
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating pill bottom navigation dock with Mintday soft-mint active capsule & centered dark '+' FAB
+class _MintdayFloatingDock extends StatelessWidget {
+  final GlowlyPalette palette;
+  final String activeSpaceId;
+  final bool isHi;
+  final ValueChanged<String> onSelectSpace;
+  final VoidCallback onCenterAdd;
+
+  const _MintdayFloatingDock({
+    required this.palette,
+    required this.activeSpaceId,
+    required this.isHi,
+    required this.onSelectSpace,
+    required this.onCenterAdd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = palette.brightness == Brightness.dark;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Container(
+          height: 66,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: palette.card.withValues(alpha: isDark ? 0.96 : 0.97),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: palette.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.09),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _DockItem(
+                  palette: palette,
+                  icon: Icons.home_rounded,
+                  label: isHi ? 'Aaj' : 'Today',
+                  active: activeSpaceId == 'today',
+                  onTap: () => onSelectSpace('today'),
+                ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  palette: palette,
+                  icon: Icons.auto_awesome_rounded,
+                  label: 'Vision',
+                  active: activeSpaceId == 'vision',
+                  onTap: () => onSelectSpace('vision'),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: GestureDetector(
+                  onTap: onCenterAdd,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: palette.btnDark,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.btnDark.withValues(alpha: 0.28),
+                          blurRadius: 12,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: Icon(Icons.add_rounded, size: 26, color: palette.btnDarkText),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  palette: palette,
+                  icon: Icons.favorite_rounded,
+                  label: isHi ? 'Care' : 'Wellness',
+                  active: activeSpaceId == 'wellness',
+                  onTap: () => onSelectSpace('wellness'),
+                ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  palette: palette,
+                  icon: Icons.savings_outlined,
+                  label: 'Money',
+                  active: activeSpaceId == 'money',
+                  onTap: () => onSelectSpace('money'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockItem extends StatelessWidget {
+  final GlowlyPalette palette;
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _DockItem({
+    required this.palette,
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+        decoration: BoxDecoration(
+          color: active ? palette.navActivePill : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 20, color: active ? palette.navActiveInk : palette.inkMuted),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                color: active ? palette.navActiveInk : palette.inkMuted,
               ),
             ),
           ],

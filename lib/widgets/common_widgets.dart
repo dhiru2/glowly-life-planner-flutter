@@ -103,36 +103,41 @@ class GlowlyCard extends StatelessWidget {
   final Color? color;
   final VoidCallback? onTap;
   final double radius;
+  final bool showBorder;
 
   const GlowlyCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(18),
     this.color,
     this.onTap,
-    this.radius = 22,
+    this.radius = 26,
+    this.showBorder = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bg = color ?? theme.cardTheme.color ?? theme.colorScheme.surface;
+    final isTinted = color != null && color != theme.cardTheme.color;
     final borderColor = (theme.cardTheme.shape is RoundedRectangleBorder)
         ? ((theme.cardTheme.shape as RoundedRectangleBorder).side.color)
-        : theme.dividerColor.withValues(alpha: 0.15);
+        : theme.dividerColor.withValues(alpha: 0.1);
 
     final box = Container(
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.28 : 0.045),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        border: (showBorder || !isTinted) ? Border.all(color: borderColor) : null,
+        boxShadow: isTinted
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.24 : 0.035),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
       ),
       child: Padding(padding: padding, child: child),
     );
@@ -171,23 +176,17 @@ class SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  kicker.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.4,
-                    color: palette.inkMuted,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(title, style: palette.serif(size: 34)),
+                if (kicker.isNotEmpty) ...[
+                  Text(kicker.toUpperCase(), style: palette.eyebrow()),
+                  const SizedBox(height: 3),
+                ],
+                Text(title, style: palette.serif(size: 30)),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(

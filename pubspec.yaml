@@ -1,7 +1,7 @@
 name: glowly_life_planner
 description: "Glowly — Calm, modern 2027 personal life planner synced live with Cloud Firestore."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

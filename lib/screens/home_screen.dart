@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/planner_models.dart';
 import '../services/glowly_cloud_service.dart';
-import '../theme/glowly_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/mintday_illustrations.dart';
+import 'money_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final GlowlyCloudService cloud;
@@ -25,7 +27,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _quickTaskCtrl = TextEditingController();
   String _quickTime = '';
-  String _quickColor = 'pink';
+  String _quickColor = 'sage';
+  bool _hideBalance = false;
 
   @override
   void dispose() {
@@ -40,11 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final palette = cloud.palette;
     final isHi = cloud.isHi;
     final now = DateTime.now();
-    final greet = now.hour < 12
-        ? 'Good morning'
-        : now.hour < 17
-            ? 'Good afternoon'
-            : 'Good evening';
+
     final daysLeft = daysUntilIso((p['countdownDate'] ?? '2027-01-01').toString());
     final dayTasks = cloud.tasks
         .where((t) => (t['day'] is num ? (t['day'] as num).round() : 0) == widget.selectedDayOffset)
@@ -56,183 +55,472 @@ class _HomeScreenState extends State<HomeScreen> {
     final doneHabits = cloud.habits.where((h) => h['doneToday'] == true).length;
     final totalItems = dayTasks.length + cloud.habits.length;
     final totalDone = doneTasks + doneHabits;
-    final pct = totalItems > 0 ? (totalDone / totalItems) : 0.0;
+    final dayPct = totalItems > 0 ? (totalDone / totalItems).clamp(0.0, 1.0) : 0.0;
 
     final waterCount = clampInt(p['waterCount'], 0, 30, 0);
     final waterGoal = clampInt(p['waterGoal'], 1, 30, 8);
     final waterPct = (waterCount / waterGoal).clamp(0.0, 1.0);
 
     final money = p['money'] is Map ? Map<String, dynamic>.from(p['money'] as Map) : <String, dynamic>{};
-    final txs = (money['transactions'] as List? ?? []).whereType<Map>().toList();
-    final spent = txs.where((x) => x['type'] == 'expense').fold<double>(0, (a, b) => a + ((b['amount'] as num?)?.toDouble() ?? 0));
+    final txs = (money['transactions'] as List? ?? []).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+    final incomeBase = (money['monthlyIncome'] as num?)?.toDouble() ?? 0;
     final extraInc = txs.where((x) => x['type'] == 'income').fold<double>(0, (a, b) => a + ((b['amount'] as num?)?.toDouble() ?? 0));
-    final leftToSpend = (((money['monthlyIncome'] as num?)?.toDouble() ?? 0) + extraInc - spent).clamp(0, 1e12);
+    final totalIncome = incomeBase + extraInc;
+    final spent = txs.where((x) => x['type'] == 'expense').fold<double>(0, (a, b) => a + ((b['amount'] as num?)?.toDouble() ?? 0));
+    final leftToSpend = (totalIncome - spent).clamp(0.0, 1e12).toDouble();
+    final budgetPct = totalIncome > 0 ? ((spent / totalIncome) * 100).round().clamp(0, 100) : 0;
 
-    final topGoal = cloud.goals.isNotEmpty ? cloud.goals.first : null;
-    final topGoalPct = topGoal != null ? calcGoalProgress(topGoal) : 0;
+    final savedSoFar = (money['savedSoFar'] as num?)?.toDouble() ?? 0;
+    final savingsGoal = ((money['savingsGoal'] as num?)?.toDouble() ?? 1).clamp(1.0, 1e12);
+    final vaultPct = (savedSoFar / savingsGoal).clamp(0.0, 1.0);
+
     final topPin = cloud.visionPins.firstWhere(
       (vp) => vp['kind'] == 'photo',
       orElse: () => cloud.visionPins.isNotEmpty ? cloud.visionPins.first : <String, dynamic>{},
     );
-    final topChallenge = cloud.challenges.isNotEmpty ? cloud.challenges.first : null;
 
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const weekdaysShort = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const weekdaysFull = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final dateStr = '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
+    const monthsFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    final selectedDate = now.add(Duration(days: widget.selectedDayOffset));
+    final selectedDateLabel = widget.selectedDayOffset == 0
+        ? (isHi ? 'Aaj · ${selectedDate.day} ${months[selectedDate.month - 1]}' : 'Today · ${selectedDate.day} ${months[selectedDate.month - 1]}')
+        : '${weekdaysFull[selectedDate.weekday - 1]}, ${selectedDate.day} ${months[selectedDate.month - 1]}';
+    final monthPillLabel = '${monthsFull[now.month - 1]} ${now.year}';
+
+    // Daily rhythm heights for 7 days based on task counts + activity
+    final dayCounts = List<int>.generate(7, (i) {
+      final list = cloud.tasks.where((t) => (t['day'] is num ? (t['day'] as num).round() : 0) == i).toList();
+      return list.length;
+    });
+    final maxDayCount = dayCounts.fold<int>(2, (a, b) => math.max(a, b));
+
+    final cur = cloud.currency;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
       children: [
-        // Calm Editorial Hero
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      Text(dateStr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: palette.inkMuted)),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(99),
-                        onTap: () => _editCountdown(context, cloud),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                          decoration: BoxDecoration(color: palette.accentSoft, borderRadius: BorderRadius.circular(99)),
-                          child: Text(
-                            '✨ $daysLeft ${isHi ? 'din' : 'days'} · ${p['countdownTitle'] ?? '2027'}',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: palette.accentInk),
+        // 1. MINTDAY SIGNATURE LIME HERO CARD ("Available now" + Wallet Illustration)
+        GestureDetector(
+          onTap: () => widget.onNavigate('money'),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 18, 16, 16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [palette.mintCard, palette.mintCardDeep],
+              ),
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                isHi ? 'Available now · ${(p['userName'] ?? 'Friend')}' : 'Available now',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.mintInk.withValues(alpha: 0.78),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: () => setState(() => _hideBalance = !_hideBalance),
+                                child: Icon(
+                                  _hideBalance ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                  size: 16,
+                                  color: palette.mintInk.withValues(alpha: 0.65),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          AnimatedMoneyText(
+                            amount: leftToSpend,
+                            currency: cur,
+                            hidden: _hideBalance,
+                            style: palette.amount(size: 34, color: palette.mintInk),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              GestureDetector(
+                                onTap: () => _editCountdown(context, cloud),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.72),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '$monthPillLabel · $daysLeft d',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.mintInk,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: palette.mintInk),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () => _editUserName(context, cloud),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.45),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'Hi, ${(p['userName'] ?? 'Friend')}',
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: palette.mintInk),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text('$greet, ', style: palette.serif(size: 38)),
-                      GestureDetector(
-                        onTap: () => _editUserName(context, cloud),
-                        child: Text(
-                          (p['userName'] ?? 'Friend').toString(),
-                          style: palette.serif(size: 38, italic: true, color: palette.accent),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    isHi ? 'Apna glow-up, ek sukoon bhara din ek baar mein' : 'Your glow-up, one calm day at a time',
-                    style: TextStyle(fontSize: 12.5, color: palette.inkMuted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 56,
-              height: 56,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CircularProgressIndicator(
-                    value: pct,
-                    strokeWidth: 4.5,
-                    backgroundColor: palette.border,
-                    color: palette.accent,
-                    strokeCap: StrokeCap.round,
-                  ),
-                  Text('${(pct * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // 7-Day Date Strip
-        SizedBox(
-          height: 68,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: 7,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final d = now.add(Duration(days: i));
-              final active = widget.selectedDayOffset == i;
-              final openCount = cloud.tasks.where((t) => (t['day'] ?? 0) == i && t['done'] != true).length;
-              return GestureDetector(
-                onTap: () => widget.onSelectDay(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  width: 54,
-                  decoration: BoxDecoration(
-                    color: active ? palette.btnDark : palette.card,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: active ? Colors.transparent : palette.border),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        weekdays[d.weekday - 1],
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: (active ? palette.btnDarkText : palette.inkMuted).withValues(alpha: 0.78),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${d.day}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: active ? palette.btnDarkText : palette.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: openCount > 0 ? palette.accent : Colors.transparent,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 6),
+                    const MintdayWalletArt(size: 86),
+                  ],
                 ),
-              );
-            },
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(Icons.south_west_rounded, size: 15, color: palette.mintInk),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Income', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: palette.mintInk.withValues(alpha: 0.72))),
+                                  AnimatedMoneyText(
+                                    amount: totalIncome,
+                                    currency: cur,
+                                    hidden: _hideBalance,
+                                    style: palette.amount(size: 14, color: palette.mintInk, weight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(Icons.north_east_rounded, size: 15, color: palette.mintInk),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Expenses', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: palette.mintInk.withValues(alpha: 0.72))),
+                                  AnimatedMoneyText(
+                                    amount: spent,
+                                    currency: cur,
+                                    hidden: _hideBalance,
+                                    style: palette.amount(size: 14, color: palette.mintInk, weight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 14),
 
-        // Inline Quick Task Composer (Optional Time)
+        // 2. MINTDAY 2-COLUMN SPLIT PASTEL CARDS (Sky Blue Spending + Warm Peach Savings)
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () => widget.onNavigate('money'),
+                child: Container(
+                  height: 172,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: palette.skyCard,
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Spending', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.ink)),
+                          Icon(Icons.north_east_rounded, size: 16, color: palette.ink.withValues(alpha: 0.65)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      AnimatedMoneyText(
+                        amount: spent,
+                        currency: cur,
+                        hidden: _hideBalance,
+                        style: palette.amount(size: 22, color: palette.ink),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$budgetPct% of budget',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: palette.ink.withValues(alpha: 0.62)),
+                      ),
+                      const Spacer(),
+                      MintdaySparkline(
+                        values: const [18, 22, 16, 26, 24, 34, 29],
+                        color: palette.skyAccent,
+                        height: 44,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => widget.onNavigate('money'),
+                child: Container(
+                  height: 172,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: palette.peachCard,
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Savings', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.peachInk)),
+                          Icon(Icons.north_east_rounded, size: 16, color: palette.peachInk.withValues(alpha: 0.65)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      AnimatedMoneyText(
+                        amount: savedSoFar,
+                        currency: cur,
+                        hidden: _hideBalance,
+                        style: palette.amount(size: 22, color: palette.peachInk),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Freedom vault',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: palette.peachInk.withValues(alpha: 0.65)),
+                      ),
+                      const Spacer(),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${(vaultPct * 100).round()}%',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: palette.peachInk),
+                            ),
+                          ),
+                          const Spacer(),
+                          const MintdayCameraArt(size: 66),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // 3. INTERACTIVE SKY-BLUE "YOUR DAILY RHYTHM" 7-DAY PLANNER CARD
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: palette.skyCard,
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('YOUR DAILY RHYTHM', style: palette.eyebrow(color: palette.ink.withValues(alpha: 0.6))),
+                        const SizedBox(height: 4),
+                        Text(selectedDateLabel, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.ink)),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${(dayPct * 100).round()}% done',
+                          style: palette.amount(size: 30, color: palette.ink),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$doneTasks/${dayTasks.length} tasks · $doneHabits/${cloud.habits.length} habits',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.ink.withValues(alpha: 0.62)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const MintdayCoffeeArt(size: 66),
+                ],
+              ),
+              const SizedBox(height: 18),
+              // 7 Tappable Mintday Vertical Rhythm Bars
+              SizedBox(
+                height: 118,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: List.generate(7, (i) {
+                    final d = now.add(Duration(days: i));
+                    final active = widget.selectedDayOffset == i;
+                    final count = dayCounts[i];
+                    final ratio = count == 0 ? 0.24 : (0.34 + 0.66 * (count / maxDayCount)).clamp(0.32, 1.0);
+                    final barHeight = 68.0 * ratio;
+
+                    return Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => widget.onSelectDay(i),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeOutCubic,
+                              width: active ? 24 : 20,
+                              height: barHeight,
+                              decoration: BoxDecoration(
+                                color: active ? palette.skyAccent : palette.skyBarMuted,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              weekdaysShort[d.weekday - 1],
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.ink.withValues(alpha: active ? 0.9 : 0.48),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: active ? palette.btnDark : Colors.transparent,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${d.day}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: active ? palette.btnDarkText : palette.ink.withValues(alpha: 0.72),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 4. INLINE QUICK TASK COMPOSER + TODAY'S PLAN
         GlowlyCard(
-          padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
           child: Column(
             children: [
               Row(
                 children: [
                   Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(color: palette.accentSoft, shape: BoxShape.circle),
-                    child: Icon(Icons.add_rounded, size: 17, color: palette.accent),
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(color: palette.navActivePill, shape: BoxShape.circle),
+                    child: Icon(Icons.add_rounded, size: 18, color: palette.navActiveInk),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: _quickTaskCtrl,
                       decoration: InputDecoration(
-                        hintText: isHi ? 'Aaj kya plan hai? Task likho...' : "What's on your mind today?",
+                        hintText: isHi ? 'Aaj kya plan hai? Task likho...' : "Add a task for $selectedDateLabel...",
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
@@ -244,11 +532,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-              Divider(height: 10, color: palette.border),
+              Divider(height: 12, color: palette.border),
               Row(
                 children: [
                   InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () async {
                       final picked = await showTimePicker(context: context, initialTime: TimeOfDay.now());
                       if (picked != null) {
@@ -258,14 +546,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(color: palette.cardSoft, borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(color: palette.cardSoft, borderRadius: BorderRadius.circular(999)),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.schedule_rounded, size: 13, color: palette.inkMuted),
                           const SizedBox(width: 4),
-                          Text(_quickTime.isEmpty ? '+ Time' : _quickTime, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: palette.inkMuted)),
+                          Text(_quickTime.isEmpty ? '+ Time' : _quickTime, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: palette.inkMuted)),
                           if (_quickTime.isNotEmpty) ...[
                             const SizedBox(width: 4),
                             GestureDetector(
@@ -278,13 +566,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  ...['pink', 'peach', 'lavender', 'sky', 'sage'].map((c) {
+                  ...['sage', 'sky', 'peach', 'lavender', 'cream'].map((c) {
                     final sel = _quickColor == c;
                     return GestureDetector(
                       onTap: () => setState(() => _quickColor = c),
                       child: Container(
-                        width: 20,
-                        height: 20,
+                        width: 21,
+                        height: 21,
                         margin: const EdgeInsets.only(right: 5),
                         decoration: BoxDecoration(
                           color: palette.pastelBg(c),
@@ -299,10 +587,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: palette.btnDark,
                       foregroundColor: palette.btnDarkText,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     onPressed: () => _addQuickTask(cloud),
                     child: const Text('Add', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
@@ -314,116 +602,173 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Today's Tasks Card
-        GlowlyCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(isHi ? 'Aaj ka plan' : "Today's plan", style: palette.serif(size: 24)),
-                      Text('$doneTasks/${dayTasks.length} completed', style: TextStyle(fontSize: 11.5, color: palette.inkMuted)),
-                    ],
-                  ),
-                  TextButton(
-                    onPressed: () => widget.onNavigate('plan'),
-                    child: Text('Weekly →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.accent)),
-                  ),
-                ],
+        // Today's Tasks List
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(isHi ? 'Aaj ka plan' : "Today's plan", style: palette.serif(size: 20)),
+            TextButton(
+              onPressed: () => widget.onNavigate('plan'),
+              child: Text('Weekly →', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: palette.accent)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (dayTasks.isEmpty)
+          GlowlyCard(
+            child: Center(
+              child: Text(
+                isHi ? 'Aaj koi task nahi — upar se add karo ✨' : 'A calm, open day — add your first task above ✨',
+                style: TextStyle(fontSize: 13, color: palette.inkMuted),
               ),
-              const SizedBox(height: 10),
-              if (dayTasks.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
-                    child: Text(
-                      isHi ? 'Aaj ke liye koi task nahi — upar se add karo ✨' : 'A calm, open day — add your first intention above ✨',
-                      style: TextStyle(fontSize: 13, color: palette.inkMuted),
-                    ),
-                  ),
-                )
-              else
-                ...dayTasks.map((task) {
-                  final done = task['done'] == true;
-                  final col = (task['color'] ?? 'pink').toString();
-                  final tm = (task['time'] ?? '').toString();
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: palette.pastelBg(col),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: palette.pastelFg(col).withValues(alpha: 0.14)),
-                    ),
-                    child: Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => cloud.saveItem('tasks', {...task, 'done': !done}),
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: done ? palette.btnDark : Colors.transparent,
-                              border: Border.all(
-                                color: done ? palette.btnDark : palette.pastelFg(col).withValues(alpha: 0.55),
-                                width: 1.8,
-                              ),
-                            ),
-                            child: done ? Icon(Icons.check, size: 13, color: palette.btnDarkText) : null,
-                          ),
+            ),
+          )
+        else
+          ...dayTasks.map((task) {
+            final done = task['done'] == true;
+            final col = (task['color'] ?? 'sage').toString();
+            final tm = (task['time'] ?? '').toString();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GlowlyCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                radius: 22,
+                color: done ? palette.cardSoft : palette.card,
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => cloud.saveItem('tasks', {...task, 'done': !done}),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: done ? palette.btnDark : palette.pastelBg(col),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => cloud.saveItem('tasks', {...task, 'done': !done}),
-                            child: Text(
+                        child: Icon(
+                          done ? Icons.check_rounded : Icons.circle_outlined,
+                          size: 18,
+                          color: done ? palette.btnDarkText : palette.pastelFg(col),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => cloud.saveItem('tasks', {...task, 'done': !done}),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
                               (task['title'] ?? '').toString(),
                               style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: palette.pastelFg(col).withValues(alpha: done ? 0.55 : 1),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: palette.ink.withValues(alpha: done ? 0.45 : 1),
                                 decoration: done ? TextDecoration.lineThrough : null,
                               ),
                             ),
-                          ),
+                            if (tm.isNotEmpty)
+                              Text(tm, style: TextStyle(fontSize: 11.5, color: palette.inkMuted)),
+                          ],
                         ),
-                        GestureDetector(
-                          onTap: () => showTaskEditorSheet(context: context, cloud: cloud, existing: task),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.55),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              tm.isEmpty ? '+ time' : tm,
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: palette.pastelFg(col)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: () => cloud.deleteItem('tasks', task['id'].toString()),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(Icons.delete_outline_rounded, size: 17, color: palette.pastelFg(col).withValues(alpha: 0.55)),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  );
-                }),
-            ],
-          ),
-        ),
+                    GestureDetector(
+                      onTap: () => showTaskEditorSheet(context: context, cloud: cloud, existing: task),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: palette.cardSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          tm.isEmpty ? '+ time' : 'Edit',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: palette.inkMuted),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      onTap: () => cloud.deleteItem('tasks', task['id'].toString()),
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: Icon(Icons.delete_outline_rounded, size: 18, color: palette.inkMuted.withValues(alpha: 0.7)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
         const SizedBox(height: 16),
 
-        // One-Tap Habits Strip
+        // 5. MINTDAY RECENT ACTIVITY (Tapping opens Scalloped Receipt Sheet!)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(isHi ? 'Recent activity' : 'Recent activity', style: palette.serif(size: 20)),
+            TextButton(
+              onPressed: () => widget.onNavigate('money'),
+              child: Text('See all', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: palette.accent)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (txs.isEmpty)
+          GlowlyCard(
+            onTap: () => widget.onNavigate('money'),
+            child: Center(
+              child: Text('Tap to log your first expense or income 💸', style: TextStyle(color: palette.inkMuted)),
+            ),
+          )
+        else
+          ...txs.take(3).map((tx) {
+            final type = (tx['type'] ?? 'expense').toString();
+            final amt = (tx['amount'] as num?)?.toDouble() ?? 0;
+            final isExp = type == 'expense';
+            final iconMeta = txCategoryVisual((tx['category'] ?? '').toString(), type, palette);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GlowlyCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                radius: 22,
+                onTap: () => showMintdayReceiptSheet(context: context, cloud: cloud, tx: tx),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(color: iconMeta.$1, borderRadius: BorderRadius.circular(14)),
+                      child: Icon(iconMeta.$3, size: 20, color: iconMeta.$2),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text((tx['title'] ?? '').toString(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                          Text('${tx['category'] ?? 'General'} · ${tx['date'] ?? 'Today'}', style: TextStyle(fontSize: 11.5, color: palette.inkMuted)),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${isExp ? '−' : '+'}${formatMoney(amt, cur)}',
+                      style: palette.amount(
+                        size: 14.5,
+                        color: isExp ? palette.ink : palette.success,
+                        weight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        const SizedBox(height: 16),
+
+        // 6. HABITS + HYDRATION (WITH MINTDAY 10-BLOCK SEGMENTED METER)
         GlowlyCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,22 +776,28 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(isHi ? 'Daily Habits' : 'Habits', style: palette.serif(size: 24)),
-                  TextButton(
-                    onPressed: () => widget.onNavigate('habits'),
-                    child: Text('Matrix →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.accent)),
+                  Text(isHi ? 'Daily Habits' : 'Daily Habits', style: palette.serif(size: 19)),
+                  GestureDetector(
+                    onTap: () => widget.onNavigate('habits'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(color: palette.successSoft, borderRadius: BorderRadius.circular(999)),
+                      child: Text(
+                        '✓ $doneHabits/${cloud.habits.length} done',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: palette.accentInk),
+                      ),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: cloud.habits.map((hb) {
                   final done = hb['doneToday'] == true;
-                  final c = parseHexColor((hb['color'] ?? '#D9467A').toString());
                   return InkWell(
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () {
                       final wk = List<int>.from((hb['week'] as List? ?? [0, 0, 0, 0, 0, 0, 0]).map((e) => e == 1 ? 1 : 0));
                       while (wk.length < 7) {
@@ -456,12 +807,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       cloud.saveItem('habits', {...hb, 'doneToday': !done, 'week': wk});
                     },
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
+                      duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                       decoration: BoxDecoration(
-                        color: done ? c : palette.cardSoft,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: done ? Colors.transparent : palette.border),
+                        color: done ? palette.mintCard : palette.cardSoft,
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -469,15 +819,15 @@ class _HomeScreenState extends State<HomeScreen> {
                           Icon(
                             done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
                             size: 15,
-                            color: done ? Colors.white : c,
+                            color: done ? palette.mintInk : palette.inkMuted,
                           ),
                           const SizedBox(width: 6),
                           Text(
                             (hb['name'] ?? '').toString(),
                             style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: done ? Colors.white : palette.ink,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: done ? palette.mintInk : palette.ink,
                             ),
                           ),
                         ],
@@ -489,26 +839,27 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
-        // Sleek Hydration Card
+        // Hydration Card with Mintday 10-Block Segmented Meter
         GlowlyCard(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(color: const Color(0xFFE7F2FD), borderRadius: BorderRadius.circular(13)),
-                    child: const Icon(Icons.water_drop_rounded, color: Color(0xFF2563EB), size: 20),
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: palette.skyCard, borderRadius: BorderRadius.circular(14)),
+                    child: Icon(Icons.water_drop_rounded, color: palette.skyAccent, size: 20),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(isHi ? 'Paani tracker' : 'Hydration', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                        Text(isHi ? 'Paani tracker' : 'Hydration', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                         Text('${(waterCount * 0.25).toStringAsFixed(2)}L · $waterCount/$waterGoal glasses',
                             style: TextStyle(fontSize: 12, color: palette.inkMuted)),
                       ],
@@ -520,42 +871,40 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: waterPct,
-                  minHeight: 8,
-                  backgroundColor: palette.cardSoft,
-                  color: const Color(0xFF2563EB),
-                ),
+              const SizedBox(height: 14),
+              SegmentedMeter(
+                progress: waterPct,
+                segments: 10,
+                activeColor: palette.skyAccent,
+                inactiveColor: palette.cardSoft,
+                height: 28,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   SizedBox(
-                    width: 44,
-                    height: 38,
+                    width: 46,
+                    height: 42,
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         padding: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                       ),
                       onPressed: () => cloud.updateProfile((pr) => pr['waterCount'] = (waterCount - 1).clamp(0, 30)),
-                      child: const Text('−', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      child: const Text('−', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(38),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        backgroundColor: palette.btnDark,
+                        foregroundColor: palette.btnDarkText,
+                        minimumSize: const Size.fromHeight(42),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                       ),
                       onPressed: () => cloud.updateProfile((pr) => pr['waterCount'] = (waterCount + 1).clamp(0, 30)),
-                      child: const Text('+1 Glass Water 💧', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      child: const Text('+1 Glass Water 💧', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ],
@@ -563,116 +912,96 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
-        // 2x2 Modern Life Glance Grid
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.32,
-          children: [
-            GlowlyCard(
-              onTap: () => widget.onNavigate('money'),
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // 7. VISION BOARD CARD + LIFE SPACES QUICK CHIPS
+        GestureDetector(
+          onTap: () => widget.onNavigate('year'),
+          child: SizedBox(
+            height: 134,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('MONEY', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1, color: palette.inkMuted)),
-                      Icon(Icons.account_balance_wallet_outlined, size: 16, color: palette.inkMuted),
-                    ],
-                  ),
-                  Text(formatMoney(leftToSpend, cloud.currency), style: palette.serif(size: 26), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(isHi ? 'Baaki budget' : 'Left this month', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: palette.success)),
-                ],
-              ),
-            ),
-            GlowlyCard(
-              onTap: () => widget.onNavigate('goals'),
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('TOP GOAL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1, color: palette.inkMuted)),
-                      Text('$topGoalPct%', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: palette.accent)),
-                    ],
-                  ),
-                  Text(
-                    topGoal != null ? (topGoal['title'] ?? '').toString() : 'Set your first goal',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.25),
-                  ),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(value: topGoalPct / 100, minHeight: 5, backgroundColor: palette.cardSoft, color: palette.accent),
-                  ),
-                ],
-              ),
-            ),
-            GestureDetector(
-              onTap: () => widget.onNavigate('year'),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    GlowlyArtImage(art: topPin['art']?.toString() ?? 'santorini'),
-                    Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Color(0xBD000000)],
-                        ),
-                      ),
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('VISION BOARD', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: Colors.white70)),
-                          Text('${cloud.visionPins.length} pins · 2027', style: palette.serif(size: 20, color: Colors.white)),
-                        ],
+                  GlowlyArtImage(art: topPin['art']?.toString() ?? 'santorini'),
+                  Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x22000000), Color(0xC80D2016)],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            GlowlyCard(
-              onTap: () => widget.onNavigate('challenges'),
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('CHALLENGE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1, color: palette.inkMuted)),
-                      Text((topChallenge?['icon'] ?? '🔥').toString()),
-                    ],
-                  ),
-                  Text((topChallenge?['title'] ?? 'Start a streak').toString(),
-                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                  Text(
-                    topChallenge != null ? 'Day ${topChallenge['doneDays']}/${topChallenge['totalDays']}' : 'Tap to start',
-                    style: TextStyle(fontSize: 11, color: palette.inkMuted),
+                    padding: const EdgeInsets.all(18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('2027 VISION BOARD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: Colors.white70)),
+                              const SizedBox(height: 3),
+                              Text('${cloud.visionPins.length} pins · Drag & arrange your wallpaper',
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          child: const Icon(Icons.north_east_rounded, size: 18, color: Color(0xFF0E251B)),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Quick Jump to Life Spaces (Travel, Library, Learning, Household, Groceries, People)
+        Text('EXPLORE ALL LIFE SPACES', style: palette.eyebrow()),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final item in [
+              ('goals', 'Goals', Icons.track_changes_rounded),
+              ('projects', 'Projects', Icons.folder_outlined),
+              ('travel', 'Travel', Icons.flight_takeoff_rounded),
+              ('library', 'Library', Icons.menu_book_outlined),
+              ('learning', 'Learning', Icons.school_outlined),
+              ('groceries', 'Groceries', Icons.shopping_bag_outlined),
+              ('household', 'Household', Icons.cottage_outlined),
+              ('people', 'People', Icons.people_outline_rounded),
+            ])
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => widget.onNavigate(item.$1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: palette.card,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(item.$3, size: 14, color: palette.accent),
+                      const SizedBox(width: 6),
+                      Text(item.$2, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: palette.ink)),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ],
@@ -704,7 +1033,12 @@ class _HomeScreenState extends State<HomeScreen> {
           TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'First name')),
           const SizedBox(height: 14),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: cloud.palette.btnDark, foregroundColor: cloud.palette.btnDarkText),
+            style: FilledButton.styleFrom(
+              backgroundColor: cloud.palette.btnDark,
+              foregroundColor: cloud.palette.btnDarkText,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            ),
             onPressed: () {
               final v = ctrl.text.trim();
               if (v.isEmpty) return;
@@ -733,7 +1067,12 @@ class _HomeScreenState extends State<HomeScreen> {
           TextField(controller: dateCtrl, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
           const SizedBox(height: 14),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: cloud.palette.btnDark, foregroundColor: cloud.palette.btnDarkText),
+            style: FilledButton.styleFrom(
+              backgroundColor: cloud.palette.btnDark,
+              foregroundColor: cloud.palette.btnDarkText,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            ),
             onPressed: () {
               Navigator.pop(ctx);
               cloud.updateProfile((p) {
@@ -767,7 +1106,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 14),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: cloud.palette.btnDark, foregroundColor: cloud.palette.btnDarkText),
+            style: FilledButton.styleFrom(
+              backgroundColor: cloud.palette.btnDark,
+              foregroundColor: cloud.palette.btnDarkText,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            ),
             onPressed: () {
               Navigator.pop(ctx);
               cloud.updateProfile((p) {

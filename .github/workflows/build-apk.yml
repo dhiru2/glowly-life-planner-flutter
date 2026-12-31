@@ -34,8 +34,18 @@ jobs:
         run: flutter test
 
       - name: Build Android Release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/glowly-release.jks
+            export ANDROID_KEYSTORE_PATH=/tmp/glowly-release.jks
+          fi
           flutter build apk --release
+          rm -f /tmp/glowly-release.jks
           cp build/app/outputs/flutter-apk/app-release.apk glowly-life-planner.apk
           ls -lh glowly-life-planner.apk
 
@@ -49,10 +59,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            gh release upload v1.0.0 glowly-life-planner.apk --clobber
+          TAG="v1.1.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" glowly-life-planner.apk --clobber
           else
-            gh release create v1.0.0 glowly-life-planner.apk \
-              --title "Glowly 2027 Life Planner v1.0.0" \
-              --notes "Download **glowly-life-planner.apk** below and tap to install on Android! Syncs live with your Glowly 2027 cloud planner."
+            gh release create "$TAG" glowly-life-planner.apk \
+              --latest \
+              --title "Glowly 2027 Life Planner v1.1.0 — Mintday Redesign + Login Fix" \
+              --notes "Fresh Mintday-inspired light UI, animated cards, scalloped transaction receipts, segmented savings progress, and signed release APK with fixed 1-tap Google Sign-In!"
           fi
